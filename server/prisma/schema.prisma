@@ -1,0 +1,176 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  FARMER
+  CONSUMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  password      String
+  name          String
+  role          Role      @default(CONSUMER)
+  isVerified    Boolean   @default(false)
+  verificationCode String?
+  verificationCodeExpires DateTime?
+  resetToken    String?
+  resetTokenExpiry DateTime?
+
+  locationLat   Float?
+  locationLng   Float?
+  phone         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  products      Product[]
+  orders        Order[]
+  favorites     Favorite[]
+  reviews       Review[]
+  conversations Conversation[] @relation("UserConversations")
+  messages      Message[]
+}
+
+model Conversation {
+  id          String    @id @default(uuid())
+  participants User[]   @relation("UserConversations")
+  messages     Message[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id])
+  content        String
+  createdAt      DateTime     @default(now())
+}
+
+
+model Product {
+  id                String      @id @default(uuid())
+  name              String
+  category          String
+  description       String?
+  price             Float
+  unit              String      // e.g., kg, quintal
+  quantity          Float
+  imageUrl          String?
+  farmerId          String
+  farmer            User        @relation(fields: [farmerId], references: [id])
+  mandiRefPrice     Float?      // Cached mandi price for reference
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  orderItems        OrderItem[]
+  favorites         Favorite[]
+  reviews           Review[]
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int      // 1-5
+  comment   String?
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, productId])
+}
+
+
+model Order {
+  id             String      @id @default(uuid())
+  consumerId     String
+  consumer       User        @relation(fields: [consumerId], references: [id])
+  total          Float
+  status         OrderStatus @default(PENDING)
+  sourceDistance Float?      // Km shortened in supply chain
+  carbonSavings  Float?      // Kg CO2 saved
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  items          OrderItem[]
+  payment        Payment?
+}
+
+model Favorite {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+}
+
+model OrderItem {
+  id              String   @id @default(uuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id])
+  productId       String
+  product         Product  @relation(fields: [productId], references: [id])
+  quantity        Float
+  priceAtPurchase Float
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  orderId         String   @unique
+  order           Order    @relation(fields: [orderId], references: [id])
+  amount          Float
+  status          String   // e.g., success, failed, pending
+  provider        String   // e.g., razorpay, stripe
+  transactionId   String?
+  createdAt       DateTime @default(now())
+}
+
+model MandiPrice {
+  id          String   @id @default(uuid())
+  commodity   String
+  market      String
+  state       String
+  district    String
+  minPrice    Float
+  maxPrice    Float
+  modalPrice  Float
+  priceDate   DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([commodity, market, priceDate])
+}
+
+model SupportMessage {
+  id        String   @id @default(uuid())
+  firstName String
+  lastName  String
+  email     String
+  subject   String
+  message   String
+  status    String   @default("PENDING") // PENDING, RESOLVED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
